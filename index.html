@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>도배프로 — 자동 견적서 프로그램</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #app-layout {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      #preview-column {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        position: static !important;
+      }
+      #quote-paper {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 0 !important;
+        padding: 20px !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toast-msg">완료되었습니다.</span>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="paint-roller" class="w-5 h-5"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">도배프로 자동 견적기</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">현장 실측 · 자재·품셈 자동 산출 · A4 견적서</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-open-settings" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer">
+          <i data-lucide="settings" class="w-4 h-4 text-slate-500"></i>
+          <span class="hidden sm:inline">단가·업체 설정</span>
+          <span class="sm:hidden">설정</span>
+        </button>
+        <button id="btn-copy-sms" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-medium transition cursor-pointer">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span class="hidden md:inline">카톡·문자 복사</span>
+          <span class="md:hidden">복사</span>
+        </button>
+        <button id="btn-print" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">인쇄 / PDF</span>
+          <span class="sm:hidden">인쇄</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main id="app-layout" class="max-w-7xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Left Column: Input Controls -->
+    <section class="no-print lg:col-span-6 space-y-5">
+
+      <!-- 1. 현장 및 고객 정보 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">1</span>
+            현장 및 고객 정보
+          </h2>
+          <button id="btn-reset-sample" type="button" class="text-xs text-slate-500 hover:text-indigo-600 underline cursor-pointer">초기화</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="cust-name" class="block text-xs font-medium text-slate-600 mb-1">고객명 / 현장명</label>
+            <input id="cust-name" type="text" value="김민수 고객님 (래미안 104동)" placeholder="예: 홍길동 고객님" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="cust-phone" class="block text-xs font-medium text-slate-600 mb-1">고객 연락처</label>
+            <input id="cust-phone" type="text" value="010-1234-5678" placeholder="010-0000-0000" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="cust-address" class="block text-xs font-medium text-slate-600 mb-1">현장 주소</label>
+            <input id="cust-address" type="text" value="경기도 의정부시 민락로 123" placeholder="시/구/동 및 아파트명" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="work-date" class="block text-xs font-medium text-slate-600 mb-1">시공 예정일</label>
+            <input id="work-date" type="date" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 면적 산출 방식 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">2</span>
+            시공 면적 계산
+          </h2>
+          <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
+            <button id="tab-simple" type="button" class="px-3 py-1.5 rounded-md bg-white text-indigo-700 shadow-sm transition cursor-pointer">간편 평수</button>
+            <button id="tab-rooms" type="button" class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer">공간별 실측</button>
+          </div>
+        </div>
+
+        <!-- 간편 평수 모드 -->
+        <div id="panel-simple" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="area-basis" class="block text-xs font-medium text-slate-600 mb-1">기준 면적 종류</label>
+              <select id="area-basis" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="supply">공급면적 기준 (분양 평수 × 2.5)</option>
+                <option value="exclusive">전용면적 기준 (실평수 × 3.0)</option>
+              </select>
+            </div>
+            <div>
+              <label for="input-pyeong" class="block text-xs font-medium text-slate-600 mb-1">주택 평수 (평)</label>
+              <div class="flex items-center gap-2">
+                <input id="input-pyeong" type="number" min="1" max="200" step="0.5" value="32" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-xs text-slate-500 shrink-0">평</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 빠른 평수 프리셋 -->
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-xs text-slate-400 self-center mr-1">자주 찾는 평형:</span>
+            <button type="button" data-pyeong="10" class="preset-pyeong px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition cursor-pointer">10평 원룸</button>
+            <button type="button" data-pyeong="18" class="preset-pyeong px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition cursor-pointer">18평</button>
+            <button type="button" data-pyeong="24" class="preset-pyeong px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition cursor-pointer">24평(59㎡)</button>
+            <button type="button" data-pyeong="32" class="preset-pyeong px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition cursor-pointer">32평(84㎡)</button>
+            <button type="button" data-pyeong="42" class="preset-pyeong px-2.5 py-1 text-xs rounded-md bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition cursor-pointer">42평</button>
+          </div>
+        </div>
+
+        <!-- 공간별 실측 모드 -->
+        <div id="panel-rooms" class="hidden space-y-3">
+          <div class="flex items-center justify-between text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg">
+            <span>각 공간의 가로·세로·층고(m)를 입력하면 로스율 10%를 반영해 계산합니다.</span>
+          </div>
+          <div id="rooms-list" class="space-y-2.5"></div>
+          <button id="btn-add-room" type="button" class="w-full py-2 rounded-lg border border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer">
+            <i data-lucide="plus" class="w-4 h-4"></i> 공간 추가 (방/거실/주방 등)
+          </button>
+        </div>
+
+        <!-- 천장 포함 및 산출 결과 요약 바 -->
+        <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input id="include-ceiling" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300" />
+            <span class="text-sm font-medium text-slate-700">천장 도배 포함</span>
+          </label>
+          <div class="text-right">
+            <span class="text-xs text-slate-500">산출 도배 평수 / 소요량:</span>
+            <span id="calc-area-badge" class="ml-1.5 inline-flex items-center px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold tabular-nums">80.0평 (16롤)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 벽지 종류 및 자재 설정 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2 mb-4">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">3</span>
+          벽지 종류 선택
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="wallpaper-cards">
+          <div role="button" tabindex="0" data-type="so_hapji" class="wp-card text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-slate-900">소폭합지 (53cm)</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="1000" data-price-type="so_hapji" value="15000" aria-label="소폭합지 롤당 단가" class="wp-price-input w-20 px-1.5 py-0.5 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-[11px] text-slate-500">원/롤</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">원룸·전세용 경제형</p>
+          </div>
+
+          <div role="button" tabindex="0" data-type="kwang_hapji" class="wp-card text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-slate-900">광폭합지 (93cm)</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="1000" data-price-type="kwang_hapji" value="22000" aria-label="광폭합지 롤당 단가" class="wp-price-input w-20 px-1.5 py-0.5 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-[11px] text-slate-500">원/롤</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">가성비 좋은 주거 표준</p>
+          </div>
+
+          <div role="button" tabindex="0" data-type="silk_std" class="wp-card text-left p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50/40 transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-indigo-900">실크벽지 일반 (106cm)</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="1000" data-price-type="silk_std" value="40000" aria-label="실크벽지 일반 롤당 단가" class="wp-price-input w-20 px-1.5 py-0.5 text-right text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-[11px] text-slate-500">원/롤</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">아파트·신혼집 인기, 오염 관리</p>
+          </div>
+
+          <div role="button" tabindex="0" data-type="silk_prem" class="wp-card text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-slate-900">프리미엄 실크 (디아망 등)</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="1000" data-price-type="silk_prem" value="68000" aria-label="프리미엄 실크 롤당 단가" class="wp-price-input w-20 px-1.5 py-0.5 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-[11px] text-slate-500">원/롤</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">고급 회벽 질감·친환경</p>
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+          <div>
+            <label for="wp-brand-note" class="block text-xs font-medium text-slate-600 mb-1">벽지 모델/브랜드 메모 (선택)</label>
+            <input id="wp-brand-note" type="text" value="LX하우시스 베스띠 / 신한 스케치" placeholder="예: LG 테라피, 개나리 에비뉴" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="roll-override" class="block text-xs font-medium text-slate-600 mb-1">소요 롤 수 직접 조정 (자동: <span id="auto-rolls-text">16</span>롤)</label>
+            <input id="roll-override" type="number" min="1" max="500" placeholder="자동 계산 사용" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 인건비(품수) 및 부자재 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">4</span>
+            인건비 (품셈) 및 부자재
+          </h2>
+          <label class="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 cursor-pointer">
+            <input id="auto-labor" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600 border-slate-300" />
+            <span>평수 비례 자동 산출</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-semibold text-slate-700">기술자 (도배사)</span>
+              <div class="flex items-center gap-1">
+                <input id="tech-rate-input" type="number" min="0" step="10000" value="280000" aria-label="기술자 1품 단가" class="w-24 px-2 py-0.5 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                <span class="text-[11px] text-slate-500">원/품</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-labor="tech" data-delta="-1" class="labor-step w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">-</button>
+              <input id="tech-count" type="number" min="0" max="50" value="3" class="w-full text-center py-1.5 text-sm font-bold bg-white border border-slate-200 rounded-lg tabular-nums" />
+              <button type="button" data-labor="tech" data-delta="1" class="labor-step w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-semibold text-slate-700">부자재비 (풀·초배지)</span>
+              <span id="sub-total-badge" class="text-[11px] font-semibold text-indigo-700 tabular-nums">200,000원</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="sub-rate-input" type="number" min="0" step="500" value="2500" aria-label="부자재 평당 단가" class="w-full px-2.5 py-1.5 text-right text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+              <span class="text-xs text-slate-500 shrink-0">원/평</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 현장 추가 공정 및 조건 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2 mb-4">
+          <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">5</span>
+          현장 조건 및 추가 공정
+        </h2>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50">
+            <label for="opt-occupied" class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+              <input id="opt-occupied" type="checkbox" class="w-4 h-4 rounded text-indigo-600 border-slate-300 shrink-0" />
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-slate-800">거주 중 / 짐 있음 (보양·가구 이동)</div>
+                <div class="text-xs text-slate-500">빈집이 아닌 경우 보양 및 이동 공임 추가</div>
+              </div>
+            </label>
+            <div class="flex items-center gap-1 shrink-0">
+              <input id="opt-occupied-input" type="number" min="0" step="10000" value="150000" aria-label="보양 및 가구 이동 비용" class="w-24 px-2 py-1 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+              <span class="text-xs text-slate-500">원</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50">
+            <label for="opt-waste" class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+              <input id="opt-waste" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 border-slate-300 shrink-0" />
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-slate-800">현장 진행비 (식대·뒷정리)</div>
+                <div class="text-xs text-slate-500">식대, 소모품 및 현장 뒷정리 경비</div>
+              </div>
+            </label>
+            <div class="flex items-center gap-1 shrink-0">
+              <input id="opt-waste-input" type="number" min="0" step="10000" value="50000" aria-label="현장 진행비" class="w-24 px-2 py-1 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+              <span class="text-xs text-slate-500">원</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <div>
+              <label for="opt-putty" class="block text-xs font-medium text-slate-600 mb-1">면 보수/퍼티 (원)</label>
+              <input id="opt-putty" type="number" min="0" step="10000" value="0" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label for="opt-discount" class="block text-xs font-medium text-slate-600 mb-1">할인 / 네고 (원)</label>
+              <input id="opt-discount" type="number" min="0" step="10000" value="0" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label for="opt-margin" class="block text-xs font-medium text-slate-600 mb-1">업체 마진율 (%)</label>
+              <input id="opt-margin" type="number" min="0" max="100" step="1" value="10" class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+          </div>
+
+          <div class="pt-2 flex items-center justify-between">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="opt-vat" type="checkbox" class="w-4 h-4 rounded text-indigo-600 border-slate-300" />
+              <span class="text-sm font-medium text-slate-700">부가가치세(VAT 10%) 별도 합산</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Right Column: Live Estimate Preview (A4 Paper) -->
+    <section id="preview-column" class="lg:col-span-6 lg:sticky lg:top-20 space-y-4">
+
+      <!-- Quick Cost Breakdown Bar (No-print) -->
+      <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between text-xs font-semibold text-slate-600 mb-2">
+          <span>비용 구성 비율</span>
+          <span id="pyeong-unit-summary" class="text-indigo-700 tabular-nums">공급 평당 약 63,500원</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex">
+          <div id="bar-mat" class="bg-indigo-500 h-full transition-all duration-300" style="width: 35%"></div>
+          <div id="bar-labor" class="bg-emerald-500 h-full transition-all duration-300" style="width: 50%"></div>
+          <div id="bar-sub" class="bg-amber-400 h-full transition-all duration-300" style="width: 15%"></div>
+        </div>
+        <div class="flex flex-wrap gap-4 mt-2 text-xs text-slate-600">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>벽지 자재 <strong id="pct-mat" class="tabular-nums">35%</strong></span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>인건비 <strong id="pct-labor" class="tabular-nums">50%</strong></span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>부자재·추가·마진 <strong id="pct-sub" class="tabular-nums">15%</strong></span>
+        </div>
+      </div>
+
+      <!-- Official Quotation Paper -->
+      <div id="quote-paper" class="bg-white rounded-2xl border border-slate-200 shadow-md p-6 sm:p-8">
+        <!-- Quote Header -->
+        <div class="flex items-start justify-between border-b-2 border-slate-900 pb-4 mb-5">
+          <div>
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">견 적 서</h2>
+            <p class="text-xs text-slate-500 mt-1">견적번호: <span id="q-number" class="font-mono">EST-20261210-01</span> · 발행일: <span id="q-issue-date"></span></p>
+          </div>
+          <div class="text-right text-xs text-slate-600 space-y-0.5">
+            <div id="q-biz-name" class="text-sm font-bold text-slate-900">정직한 도배 인테리어</div>
+            <div>대표: <span id="q-biz-owner">김도배</span> · <span id="q-biz-phone">010-9876-5432</span></div>
+            <div id="q-biz-reg" class="text-slate-400">사업자번호: 123-45-67890</div>
+          </div>
+        </div>
+
+        <!-- Customer & Total Banner -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 rounded-xl p-4 mb-5 border border-slate-200">
+          <div class="text-xs space-y-1 text-slate-700">
+            <div><span class="text-slate-400 inline-block w-14">수신:</span> <strong id="q-cust-name" class="text-slate-900">김민수 고객님</strong></div>
+            <div><span class="text-slate-400 inline-block w-14">연락처:</span> <span id="q-cust-phone">010-1234-5678</span></div>
+            <div><span class="text-slate-400 inline-block w-14">현장:</span> <span id="q-cust-address">경기도 의정부시 민락로 123</span></div>
+            <div><span class="text-slate-400 inline-block w-14">시공일:</span> <span id="q-work-date">미정</span></div>
+          </div>
+          <div class="flex flex-col justify-center sm:items-end border-t sm:border-t-0 sm:border-l border-slate-200 pt-3 sm:pt-0 sm:pl-4">
+            <span class="text-xs font-medium text-slate-500">총 견적 금액 (<span id="q-vat-badge">부가세 별도</span>)</span>
+            <div id="q-grand-total" class="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums mt-0.5">1,980,000원</div>
+            <span id="q-spec-summary" class="text-[11px] text-slate-500 mt-1">실크벽지 일반 · 도배 80.0평 (16롤)</span>
+          </div>
+        </div>
+
+        <!-- Line Items Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-y border-slate-300 bg-slate-100/80 text-slate-700">
+                <th class="py-2.5 px-2.5 font-semibold">항목</th>
+                <th class="py-2.5 px-2 font-semibold">규격 / 산출 내역</th>
+                <th class="py-2.5 px-2 font-semibold text-right">수량</th>
+                <th class="py-2.5 px-2 font-semibold text-right">단가</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">금액</th>
+              </tr>
+            </thead>
+            <tbody id="q-items-body" class="divide-y divide-slate-200 text-slate-700">
+              <!-- Populated by JS -->
+            </tbody>
+            <tfoot class="border-t-2 border-slate-900 font-semibold text-slate-900">
+              <tr id="q-discount-row" class="hidden text-rose-600">
+                <td colspan="4" class="py-2 px-2.5 text-right text-xs">특별 할인 / 조정</td>
+                <td id="q-discount-val" class="py-2 px-2.5 text-right tabular-nums text-xs">-0원</td>
+              </tr>
+              <tr id="q-vat-row" class="hidden text-slate-600">
+                <td colspan="4" class="py-2 px-2.5 text-right text-xs">부가가치세 (10%)</td>
+                <td id="q-vat-val" class="py-2 px-2.5 text-right tabular-nums text-xs">0원</td>
+              </tr>
+              <tr class="bg-indigo-50/60">
+                <td colspan="4" class="py-3 px-2.5 text-right text-sm font-bold text-slate-900">합계 금액</td>
+                <td id="q-footer-total" class="py-3 px-2.5 text-right text-base font-extrabold text-indigo-700 tabular-nums">1,980,000원</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Terms & Bank Account -->
+        <div class="mt-6 pt-4 border-t border-slate-200 text-xs text-slate-600 space-y-2">
+          <div class="flex flex-wrap justify-between gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+            <span><strong>입금 계좌:</strong> <span id="q-biz-bank">국민은행 123-45-6789-012 (예금주: 김도배)</span></span>
+            <span><strong>유효기간:</strong> 견적일로부터 14일</span>
+          </div>
+          <div id="q-terms" class="whitespace-pre-line leading-relaxed text-[11px] text-slate-500"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-600"></i>
+          단가표 및 업체 정보 설정
+        </h3>
+        <button id="btn-close-settings" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 text-sm">
+        <!-- 업체 정보 -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">견적서 공급자(업체) 정보</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">상호명</label>
+              <input id="set-biz-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">대표자명</label>
+              <input id="set-biz-owner" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">연락처</label>
+              <input id="set-biz-phone" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">사업자등록번호</label>
+              <input id="set-biz-reg" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-slate-600 mb-1">입금 계좌 안내</label>
+              <input id="set-biz-bank" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 기본 단가 설정 -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">기본 단가표 (원)</h4>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">소폭합지 (롤당)</label>
+              <input id="set-price-so" type="number" step="1000" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">광폭합지 (롤당)</label>
+              <input id="set-price-kwang" type="number" step="1000" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">실크 일반 (롤당)</label>
+              <input id="set-price-silk" type="number" step="1000" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">프리미엄 실크 (롤당)</label>
+              <input id="set-price-prem" type="number" step="1000" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">기술자 일당 (1품)</label>
+              <input id="set-rate-tech" type="number" step="10000" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">부자재 합지 (평당)</label>
+              <input id="set-sub-hapji" type="number" step="500" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">부자재 실크 (평당)</label>
+              <input id="set-sub-silk" type="number" step="500" class="w-full px-3 py-2 rounded-lg border border-slate-200 tabular-nums" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 특약사항 문구 -->
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">견적서 하단 안내 및 특약사항</label>
+          <textarea id="set-terms" rows="3" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <button id="btn-reset-defaults" type="button" class="text-xs text-slate-500 hover:text-rose-600 underline cursor-pointer">기본 시세로 복원</button>
+        <div class="flex items-center gap-2">
+          <button id="btn-cancel-settings" type="button" class="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-100 cursor-pointer">취소</button>
+          <button id="btn-save-settings" type="button" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer">저장 및 적용</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'dobae_pro_config_v1';
+
+      const DEFAULT_CONFIG = {
+        bizName: '정직한 도배 인테리어',
+        bizOwner: '김도배',
+        bizPhone: '010-9876-5432',
+        bizReg: '123-45-67890',
+        bizBank: '국민은행 123-45-6789-012 (예금주: 김도배)',
+        terms: '• 위 견적은 현장 실측 및 벽면 상태(결로·곰팡이·석고보드 손상 등)에 따라 일부 변동될 수 있습니다.\n• 시공 중 발견되는 심각한 벽면 하자는 고객님과 사전 협의 후 보수 진행합니다.\n• 도배 완료 후 2~3일간은 자연 건조를 위해 창문을 닫고 환기를 자제해 주세요.',
+        prices: {
+          so_hapji: 15000,
+          kwang_hapji: 22000,
+          silk_std: 40000,
+          silk_prem: 68000
+        },
+        rates: {
+          tech: 280000,
+          helper: 170000,
+          subHapji: 1500,
+          subSilk: 2500,
+          occupied: 150000,
+          removalPerPyeong: 4000,
+          waste: 50000
+        }
+      };
+
+      const WALLPAPER_META = {
+        so_hapji: { name: '소폭합지 (53cm)', isSilk: false },
+        kwang_hapji: { name: '광폭합지 (93cm)', isSilk: false },
+        silk_std: { name: '실크벽지 일반 (106cm)', isSilk: true },
+        silk_prem: { name: '프리미엄 실크 (106cm)', isSilk: true }
+      };
+
+      let config = loadConfig();
+      let state = {
+        areaMode: 'simple',
+        wpType: 'silk_std',
+        rooms: [
+          { id: 1, name: '거실 + 주방', width: 6.5, length: 4.5, height: 2.35 },
+          { id: 2, name: '안방', width: 3.9, length: 3.6, height: 2.35 },
+          { id: 3, name: '작은방 1', width: 3.2, length: 3.0, height: 2.35 },
+          { id: 4, name: '작은방 2', width: 3.0, length: 2.8, height: 2.35 }
+        ],
+        nextRoomId: 5
+      };
+
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              ...DEFAULT_CONFIG,
+              ...parsed,
+              prices: { ...DEFAULT_CONFIG.prices, ...(parsed.prices || {}) },
+              rates: { ...DEFAULT_CONFIG.rates, ...(parsed.rates || {}) }
+            };
+          }
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      }
+
+      function saveConfig(newCfg) {
+        config = newCfg;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+        } catch (e) {}
+      }
+
+      const $ = (id) => document.getElementById(id);
+      const won = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원';
+
+      function showToast(msg) {
+        const toast = $('toast');
+        $('toast-msg').textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+
+      function initDates() {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        $('q-issue-date').textContent = `${yyyy}-${mm}-${dd}`;
+        $('q-number').textContent = `EST-${yyyy}${mm}${dd}-01`;
+        if (!$('work-date').value) {
+          const nextWeek = new Date(today.getTime() + 7 * 86400000);
+          const nmm = String(nextWeek.getMonth() + 1).padStart(2, '0');
+          const ndd = String(nextWeek.getDate()).padStart(2, '0');
+          $('work-date').value = `${nextWeek.getFullYear()}-${nmm}-${ndd}`;
+        }
+      }
+
+      function renderRooms() {
+        const list = $('rooms-list');
+        list.innerHTML = state.rooms.map((r) => `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2" data-room-id="${r.id}">
+            <div class="flex items-center justify-between gap-2">
+              <input type="text" data-field="name" value="${escapeHtml(r.name)}" class="room-input text-xs font-bold text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 w-40" />
+              <button type="button" class="btn-del-room text-xs text-slate-400 hover:text-rose-600 p-1 cursor-pointer" title="공간 삭제">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <div>
+                <label class="text-[11px] text-slate-500">가로 (m)</label>
+                <input type="number" step="0.1" min="0.5" data-field="width" value="${r.width}" class="room-input w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 bg-white tabular-nums" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-500">세로 (m)</label>
+                <input type="number" step="0.1" min="0.5" data-field="length" value="${r.length}" class="room-input w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 bg-white tabular-nums" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-500">층고 (m)</label>
+                <input type="number" step="0.05" min="1.5" data-field="height" value="${r.height}" class="room-input w-full mt-0.5 px-2 py-1.5 rounded-lg border border-slate-200 bg-white tabular-nums" />
+              </div>
+            </div>
+          </div>
+        `).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function calculate() {
+        const includeCeiling = $('include-ceiling').checked;
+        let dobaePyeong = 0;
+        let areaDesc = '';
+
+        if (state.areaMode === 'simple') {
+          const basis = $('area-basis').value;
+          const pyeong = Math.max(1, parseFloat($('input-pyeong').value) || 0);
+          let factor = basis === 'supply' ? 2.5 : 3.0;
+          if (!includeCeiling) factor = basis === 'supply' ? 1.85 : 2.2;
+          dobaePyeong = pyeong * factor;
+          areaDesc = `${basis === 'supply' ? '공급' : '전용'} ${pyeong}평 × ${factor}`;
+        } else {
+          let totalSqm = 0;
+          state.rooms.forEach((r) => {
+            const w = Math.max(0, Number(r.width) || 0);
+            const l = Math.max(0, Number(r.length) || 0);
+            const h = Math.max(0, Number(r.height) || 0);
+            const wallSqm = (w + l) * 2 * h;
+            const ceilSqm = includeCeiling ? (w * l) : 0;
+            totalSqm += (wallSqm + ceilSqm) * 1.1;
+          });
+          dobaePyeong = totalSqm / 3.3058;
+          areaDesc = `${state.rooms.length}개 공간 실측 (로스 10% 포함)`;
+        }
+
+        const autoRolls = Math.max(1, Math.ceil(dobaePyeong / 5));
+        $('auto-rolls-text').textContent = autoRolls;
+        const overrideVal = parseInt($('roll-override').value, 10);
+        const rolls = overrideVal > 0 ? overrideVal : autoRolls;
+
+        $('calc-area-badge').textContent = `${dobaePyeong.toFixed(1)}평 (${rolls}롤)`;
+
+        const meta = WALLPAPER_META[state.wpType];
+        const wpUnitPrice = config.prices[state.wpType];
+        const wpCost = rolls * wpUnitPrice;
+
+        if ($('auto-labor').checked) {
+          const capacityPerTech = meta.isSilk ? 25 : 35;
+          const techAuto = Math.max(1, Math.ceil(dobaePyeong / capacityPerTech));
+          $('tech-count').value = techAuto;
+        }
+
+        const techCount = Math.max(0, parseInt($('tech-count').value, 10) || 0);
+        const techCost = techCount * config.rates.tech;
+        const laborCost = techCost;
+
+        const subRate = meta.isSilk ? config.rates.subSilk : config.rates.subHapji;
+        const subCost = Math.round(dobaePyeong * subRate);
+
+        const occupiedCost = $('opt-occupied').checked ? config.rates.occupied : 0;
+        const wasteCost = $('opt-waste').checked ? config.rates.waste : 0;
+        const puttyCost = Math.max(0, parseInt($('opt-putty').value, 10) || 0);
+
+        if (document.activeElement !== $('tech-rate-input')) {
+          $('tech-rate-input').value = config.rates.tech;
+        }
+        if (document.activeElement !== $('sub-rate-input')) {
+          $('sub-rate-input').value = subRate;
+        }
+        $('sub-total-badge').textContent = won(subCost);
+
+        if (document.activeElement !== $('opt-occupied-input')) {
+          $('opt-occupied-input').value = config.rates.occupied;
+        }
+        if (document.activeElement !== $('opt-waste-input')) {
+          $('opt-waste-input').value = config.rates.waste;
+        }
+
+        const baseSubtotal = wpCost + laborCost + subCost + occupiedCost + wasteCost + puttyCost;
+        const marginPct = Math.max(0, parseFloat($('opt-margin').value) || 0);
+        const marginCost = Math.round(baseSubtotal * (marginPct / 100));
+
+        const discount = Math.max(0, parseInt($('opt-discount').value, 10) || 0);
+        const afterDiscount = Math.max(0, baseSubtotal + marginCost - discount);
+
+        const useVat = $('opt-vat').checked;
+        const vatCost = useVat ? Math.round(afterDiscount * 0.1) : 0;
+        const grandTotal = afterDiscount + vatCost;
+
+        document.querySelectorAll('.wp-card').forEach((card) => {
+          const t = card.dataset.type;
+          const priceInput = card.querySelector('.wp-price-input');
+          if (priceInput && document.activeElement !== priceInput) {
+            priceInput.value = config.prices[t];
+          }
+          if (t === state.wpType) {
+            card.className = 'wp-card text-left p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50/40 transition cursor-pointer';
+          } else {
+            card.className = 'wp-card text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 transition cursor-pointer';
+          }
+        });
+
+        const totalForBar = Math.max(1, wpCost + laborCost + subCost + occupiedCost + wasteCost + puttyCost + marginCost);
+        const pMat = Math.round((wpCost / totalForBar) * 100);
+        const pLabor = Math.round((laborCost / totalForBar) * 100);
+        const pSub = Math.max(0, 100 - pMat - pLabor);
+        $('bar-mat').style.width = pMat + '%';
+        $('bar-labor').style.width = pLabor + '%';
+        $('bar-sub').style.width = pSub + '%';
+        $('pct-mat').textContent = pMat + '%';
+        $('pct-labor').textContent = pLabor + '%';
+        $('pct-sub').textContent = pSub + '%';
+
+        const basePyeong = state.areaMode === 'simple'
+          ? Math.max(1, parseFloat($('input-pyeong').value) || 1)
+          : Math.max(1, dobaePyeong / 2.5);
+        $('pyeong-unit-summary').textContent = `주택 평당 약 ${won(grandTotal / basePyeong)}`;
+
+        $('q-biz-name').textContent = config.bizName;
+        $('q-biz-owner').textContent = config.bizOwner;
+        $('q-biz-phone').textContent = config.bizPhone;
+        $('q-biz-reg').textContent = config.bizReg ? `사업자번호: ${config.bizReg}` : '';
+        $('q-biz-bank').textContent = config.bizBank;
+        $('q-terms').textContent = config.terms;
+
+        $('q-cust-name').textContent = $('cust-name').value || '고객님';
+        $('q-cust-phone').textContent = $('cust-phone').value || '-';
+        $('q-cust-address').textContent = $('cust-address').value || '-';
+        $('q-work-date').textContent = $('work-date').value || '협의 후 결정';
+
+        $('q-vat-badge').textContent = useVat ? '부가세 포함' : '부가세 별도';
+        $('q-grand-total').textContent = won(grandTotal);
+        $('q-footer-total').textContent = won(grandTotal);
+        $('q-spec-summary').textContent = `${meta.name} · ${includeCeiling ? '천장 포함' : '천장 제외'} · ${dobaePyeong.toFixed(1)}평 (${rolls}롤)`;
+
+        const rows = [];
+        const brandNote = $('wp-brand-note').value.trim();
+        rows.push({
+          item: '벽지 자재비',
+          spec: `${meta.name}${brandNote ? ' · ' + brandNote : ''} (${areaDesc})`,
+          qty: `${rolls}롤`,
+          unit: won(wpUnitPrice),
+          amount: won(wpCost)
+        });
+        rows.push({
+          item: '부자재비',
+          spec: `${meta.isSilk ? '실크용' : '합지용'} 도배풀, 초배지/부직포, 바인더, 실리콘`,
+          qty: `${dobaePyeong.toFixed(1)}평`,
+          unit: won(subRate),
+          amount: won(subCost)
+        });
+        if (techCount > 0) {
+          rows.push({
+            item: '시공 인건비 (기술자)',
+            spec: '전문 도배기능사 시공 품셈',
+            qty: `${techCount}품`,
+            unit: won(config.rates.tech),
+            amount: won(techCost)
+          });
+        }
+        if (occupiedCost > 0) {
+          rows.push({
+            item: '거주 중 보양/이동',
+            spec: '가구 이동 및 바닥·집기 보양 작업',
+            qty: '1식',
+            unit: won(occupiedCost),
+            amount: won(occupiedCost)
+          });
+        }
+        if (puttyCost > 0) {
+          rows.push({
+            item: '면 보수 / 퍼티 작업',
+            spec: '요철·크랙 퍼티 및 밑작업 보수',
+            qty: '1식',
+            unit: won(puttyCost),
+            amount: won(puttyCost)
+          });
+        }
+        if (wasteCost > 0) {
+          rows.push({
+            item: '현장 진행비 (식대·뒷정리)',
+            spec: '식대, 소모품 및 현장 뒷정리 경비',
+            qty: '1식',
+            unit: won(wasteCost),
+            amount: won(wasteCost)
+          });
+        }
+        if (marginCost > 0) {
+          rows.push({
+            item: '공정 관리 및 이윤',
+            spec: `시공 감리 및 A/S 보증 (${marginPct}%)`,
+            qty: '1식',
+            unit: '-',
+            amount: won(marginCost)
+          });
+        }
+
+        $('q-items-body').innerHTML = rows.map((r) => `
+          <tr>
+            <td class="py-2.5 px-2.5 font-medium text-slate-900 whitespace-nowrap">${escapeHtml(r.item)}</td>
+            <td class="py-2.5 px-2 text-slate-600 text-xs">${escapeHtml(r.spec)}</td>
+            <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">${escapeHtml(r.qty)}</td>
+            <td class="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-500">${escapeHtml(r.unit)}</td>
+            <td class="py-2.5 px-2.5 text-right tabular-nums font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(r.amount)}</td>
+          </tr>
+        `).join('');
+
+        if (discount > 0) {
+          $('q-discount-row').classList.remove('hidden');
+          $('q-discount-val').textContent = '-' + won(discount);
+        } else {
+          $('q-discount-row').classList.add('hidden');
+        }
+
+        if (useVat) {
+          $('q-vat-row').classList.remove('hidden');
+          $('q-vat-val').textContent = won(vatCost);
+        } else {
+          $('q-vat-row').classList.add('hidden');
+        }
+
+        calculate._lastSummary = {
+          custName: $('cust-name').value || '고객님',
+          address: $('cust-address').value || '-',
+          workDate: $('work-date').value || '협의',
+          wpName: meta.name,
+          ceiling: includeCeiling ? '천장 포함' : '천장 제외',
+          dobaePyeong: dobaePyeong.toFixed(1),
+          rolls,
+          grandTotal: won(grandTotal),
+          vatText: useVat ? '부가세 포함' : '부가세 별도'
+        };
+      }
+
+      document.querySelectorAll('input, select').forEach((el) => {
+        if (!el.closest('#settings-modal')) {
+          el.addEventListener('input', calculate);
+          el.addEventListener('change', calculate);
+        }
+      });
+
+      $('tab-simple').addEventListener('click', () => {
+        state.areaMode = 'simple';
+        $('panel-simple').classList.remove('hidden');
+        $('panel-rooms').classList.add('hidden');
+        $('tab-simple').className = 'px-3 py-1.5 rounded-md bg-white text-indigo-700 shadow-sm transition cursor-pointer';
+        $('tab-rooms').className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        calculate();
+      });
+
+      $('tab-rooms').addEventListener('click', () => {
+        state.areaMode = 'rooms';
+        $('panel-rooms').classList.remove('hidden');
+        $('panel-simple').classList.add('hidden');
+        $('tab-rooms').className = 'px-3 py-1.5 rounded-md bg-white text-indigo-700 shadow-sm transition cursor-pointer';
+        $('tab-simple').className = 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        renderRooms();
+        calculate();
+      });
+
+      document.querySelectorAll('.preset-pyeong').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $('input-pyeong').value = btn.dataset.pyeong;
+          $('roll-override').value = '';
+          calculate();
+        });
+      });
+
+      $('btn-add-room').addEventListener('click', () => {
+        state.rooms.push({
+          id: state.nextRoomId++,
+          name: `추가 공간 ${state.rooms.length + 1}`,
+          width: 3.0,
+          length: 3.0,
+          height: 2.35
+        });
+        renderRooms();
+        calculate();
+      });
+
+      $('rooms-list').addEventListener('input', (e) => {
+        const card = e.target.closest('[data-room-id]');
+        if (!card) return;
+        const id = Number(card.dataset.roomId);
+        const room = state.rooms.find((r) => r.id === id);
+        if (!room) return;
+        const field = e.target.dataset.field;
+        if (field === 'name') room.name = e.target.value;
+        else room[field] = parseFloat(e.target.value) || 0;
+        calculate();
+      });
+
+      $('rooms-list').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.btn-del-room');
+        if (!delBtn) return;
+        if (state.rooms.length <= 1) {
+          showToast('최소 1개의 공간은 남아 있어야 합니다.');
+          return;
+        }
+        const card = delBtn.closest('[data-room-id]');
+        const id = Number(card.dataset.roomId);
+        state.rooms = state.rooms.filter((r) => r.id !== id);
+        renderRooms();
+        calculate();
+      });
+
+      document.querySelectorAll('.wp-card').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.classList.contains('wp-price-input')) {
+            state.wpType = card.dataset.type;
+            calculate();
+            return;
+          }
+          state.wpType = card.dataset.type;
+          $('roll-override').value = '';
+          calculate();
+        });
+      });
+
+      document.querySelectorAll('.wp-price-input').forEach((input) => {
+        input.addEventListener('click', (e) => e.stopPropagation());
+        input.addEventListener('input', (e) => {
+          const t = e.target.dataset.priceType;
+          config.prices[t] = Math.max(0, parseInt(e.target.value, 10) || 0);
+          state.wpType = t;
+          saveConfig(config);
+          calculate();
+        });
+      });
+
+      document.querySelectorAll('.labor-step').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $('auto-labor').checked = false;
+          const target = $('tech-count');
+          const next = Math.max(0, (parseInt(target.value, 10) || 0) + Number(btn.dataset.delta));
+          target.value = next;
+          calculate();
+        });
+      });
+
+      $('tech-count').addEventListener('input', () => { $('auto-labor').checked = false; });
+
+      $('tech-rate-input').addEventListener('input', (e) => {
+        config.rates.tech = Math.max(0, parseInt(e.target.value, 10) || 0);
+        saveConfig(config);
+        calculate();
+      });
+
+      $('sub-rate-input').addEventListener('input', (e) => {
+        const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+        if (WALLPAPER_META[state.wpType].isSilk) config.rates.subSilk = val;
+        else config.rates.subHapji = val;
+        saveConfig(config);
+        calculate();
+      });
+
+      $('opt-occupied-input').addEventListener('input', (e) => {
+        config.rates.occupied = Math.max(0, parseInt(e.target.value, 10) || 0);
+        saveConfig(config);
+        calculate();
+      });
+
+      $('opt-waste-input').addEventListener('input', (e) => {
+        config.rates.waste = Math.max(0, parseInt(e.target.value, 10) || 0);
+        saveConfig(config);
+        calculate();
+      });
+
+      $('btn-reset-sample').addEventListener('click', () => {
+        $('cust-name').value = '';
+        $('cust-phone').value = '';
+        $('cust-address').value = '';
+        $('input-pyeong').value = '24';
+        $('roll-override').value = '';
+        $('opt-occupied').checked = false;
+        $('opt-putty').value = '0';
+        $('opt-discount').value = '0';
+        $('auto-labor').checked = true;
+        calculate();
+        showToast('입력 항목을 초기화했습니다.');
+      });
+
+      $('btn-print').addEventListener('click', () => {
+        window.print();
+      });
+
+      $('btn-copy-sms').addEventListener('click', () => {
+        const s = calculate._lastSummary;
+        const text =
+`[${config.bizName}] 도배 시공 견적 안내
+- 고객명: ${s.custName}
+- 현장: ${s.address}
+- 예정일: ${s.workDate}
+- 벽지: ${s.wpName} (${s.ceiling})
+- 산출량: 약 ${s.dobaePyeong}평 (${s.rolls}롤)
+▶ 총 견적금액: ${s.grandTotal} (${s.vatText})
+
+문의: ${config.bizOwner} (${config.bizPhone})`;
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('카톡·문자용 견적 요약이 복사되었습니다.');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('카톡·문자용 견적 요약이 복사되었습니다.');
+        } catch (e) {
+          showToast('복사에 실패했습니다.');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function openSettings() {
+        $('set-biz-name').value = config.bizName;
+        $('set-biz-owner').value = config.bizOwner;
+        $('set-biz-phone').value = config.bizPhone;
+        $('set-biz-reg').value = config.bizReg;
+        $('set-biz-bank').value = config.bizBank;
+        $('set-price-so').value = config.prices.so_hapji;
+        $('set-price-kwang').value = config.prices.kwang_hapji;
+        $('set-price-silk').value = config.prices.silk_std;
+        $('set-price-prem').value = config.prices.silk_prem;
+        $('set-rate-tech').value = config.rates.tech;
+        $('set-sub-hapji').value = config.rates.subHapji;
+        $('set-sub-silk').value = config.rates.subSilk;
+        $('set-terms').value = config.terms;
+        $('settings-modal').classList.remove('hidden');
+      }
+
+      function closeSettings() {
+        $('settings-modal').classList.add('hidden');
+      }
+
+      $('btn-open-settings').addEventListener('click', openSettings);
+      $('btn-close-settings').addEventListener('click', closeSettings);
+      $('btn-cancel-settings').addEventListener('click', closeSettings);
+
+      $('btn-save-settings').addEventListener('click', () => {
+        const updated = {
+          bizName: $('set-biz-name').value.trim() || DEFAULT_CONFIG.bizName,
+          bizOwner: $('set-biz-owner').value.trim() || DEFAULT_CONFIG.bizOwner,
+          bizPhone: $('set-biz-phone').value.trim() || DEFAULT_CONFIG.bizPhone,
+          bizReg: $('set-biz-reg').value.trim(),
+          bizBank: $('set-biz-bank').value.trim() || DEFAULT_CONFIG.bizBank,
+          terms: $('set-terms').value,
+          prices: {
+            so_hapji: Math.max(0, Number($('set-price-so').value) || DEFAULT_CONFIG.prices.so_hapji),
+            kwang_hapji: Math.max(0, Number($('set-price-kwang').value) || DEFAULT_CONFIG.prices.kwang_hapji),
+            silk_std: Math.max(0, Number($('set-price-silk').value) || DEFAULT_CONFIG.prices.silk_std),
+            silk_prem: Math.max(0, Number($('set-price-prem').value) || DEFAULT_CONFIG.prices.silk_prem)
+          },
+          rates: {
+            ...config.rates,
+            tech: Math.max(0, Number($('set-rate-tech').value) || DEFAULT_CONFIG.rates.tech),
+            subHapji: Math.max(0, Number($('set-sub-hapji').value) || DEFAULT_CONFIG.rates.subHapji),
+            subSilk: Math.max(0, Number($('set-sub-silk').value) || DEFAULT_CONFIG.rates.subSilk)
+          }
+        };
+        saveConfig(updated);
+        closeSettings();
+        calculate();
+        showToast('단가 및 업체 정보가 저장되었습니다.');
+      });
+
+      $('btn-reset-defaults').addEventListener('click', () => {
+        saveConfig(JSON.parse(JSON.stringify(DEFAULT_CONFIG)));
+        openSettings();
+        calculate();
+        showToast('기본 시세로 복원되었습니다.');
+      });
+
+      initDates();
+      calculate();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
